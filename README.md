@@ -1,4 +1,4 @@
-# wtc-expressive-midi
+# a-really-good-midi
 
 Score-informed expressive MIDI extraction and refinement pipeline for J.S. Bach's *The Well-Tempered Clavier* (WTC), starting with **Prelude No. 1 in C Major, BWV 846** (Milestone 1).
 
