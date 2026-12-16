@@ -1,0 +1,33 @@
+# Python / Virtualenv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Environment & Secrets
+.env
+.env.*
+
+# Audio, MIDI & Model Artifacts
+data/audio/
+out/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.mid
+*.midi
+*.pt
+*.pth
+*.npz
+
+# Tooling Caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store
