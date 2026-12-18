@@ -253,6 +253,7 @@ class GuiApp:
                     "vel_min": report.vel_min,
                     "vel_mean": report.vel_mean,
                     "vel_max": report.vel_max,
+                    "applied_vel_scale": round(report.applied_vel_scale, 4),
                     "cached_transcription": report.cached_transcription,
                     "schwencke_warning": report.schwencke_warning,
                 },

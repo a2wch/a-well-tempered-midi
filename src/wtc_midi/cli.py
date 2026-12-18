@@ -72,6 +72,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Dynamic expressivity interpolation factor around mean velocity (default: 1.0).",
     )
     parser.add_argument(
+        "--no-auto-normalize",
+        dest="auto_normalize",
+        action="store_false",
+        default=True,
+        help="Disable formulaic VST auto-headroom velocity normalization.",
+    )
+    parser.add_argument(
+        "--target-p95",
+        type=float,
+        default=105.0,
+        help="Target 95th-percentile forte velocity for auto-headroom scaling (default: 105.0).",
+    )
+    parser.add_argument(
+        "--headroom-ceiling",
+        type=float,
+        default=118.0,
+        help="Peak velocity ceiling for auto-headroom scaling (default: 118.0).",
+    )
+    parser.add_argument(
         "--device",
         type=str,
         default="cpu",
@@ -110,6 +129,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         vel_scale=args.vel_scale,
         vel_bias=args.vel_bias,
         expressivity=args.expressivity,
+        auto_normalize=args.auto_normalize,
+        target_p95=args.target_p95,
+        headroom_ceiling=args.headroom_ceiling,
         device=args.device,
         force=args.force,
         score_path=args.score,

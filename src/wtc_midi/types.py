@@ -80,6 +80,9 @@ class CalibrationConfig:
     vel_scale: float = 1.0
     vel_bias: float = 0.0
     expressivity: float = 1.0
+    auto_normalize: bool = False
+    target_p95: float = 105.0
+    headroom_ceiling: float = 118.0
 
 
 @dataclass(slots=True)
@@ -105,6 +108,9 @@ class PipelineConfig:
     vel_scale: float = 1.0
     vel_bias: float = 0.0
     expressivity: float = 1.0
+    auto_normalize: bool = True
+    target_p95: float = 105.0
+    headroom_ceiling: float = 118.0
     device: str = "cpu"
     force: bool = False
     cache_dir: Path | None = None
@@ -128,3 +134,4 @@ class PipelineReport:
     draft_midi_path: Path
     cached_transcription: bool
     schwencke_warning: str | None = None
+    applied_vel_scale: float = 1.0

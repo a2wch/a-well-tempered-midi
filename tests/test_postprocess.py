@@ -10,7 +10,11 @@ import pretty_midi
 import pytest
 
 from wtc_midi.export_midi import MIN_NOTE_DURATION_SEC, export_matched_midi
-from wtc_midi.postprocess import apply_velocity_curve, calibrate_notes
+from wtc_midi.postprocess import (
+    apply_velocity_curve,
+    calibrate_notes,
+    compute_auto_headroom_scale,
+)
 from wtc_midi.types import (
     AlignedNote,
     CalibrationConfig,
@@ -309,3 +313,34 @@ def test_calibrate_and_export_roundtrip_and_config_validation(tmp_path: Path) ->
     loaded_notes = sorted(reloaded.instruments[0].notes, key=lambda n: n.start)
     assert [n.velocity for n in loaded_notes] == [n.velocity for n in calibrated]
     assert [cc.value for cc in reloaded.instruments[0].control_changes] == [127, 0]
+
+
+def test_auto_headroom_scale_formula_and_calibration() -> None:
+    # Quiet performance (p95=70, peak=90): min(105/70=1.5, 118/90=1.3111) -> ceiling-bound 118/90
+    quiet_vels = [40.0] * 19 + [90.0]
+    scale = compute_auto_headroom_scale(quiet_vels, target_p95=105.0, headroom_ceiling=118.0)
+    assert scale == pytest.approx(118.0 / 90.0)
+
+    # Moderately soft performance (p95=87.5, peak=95): p95-bound 105/p95 < 118/95
+    mod_vels = [float(40 + i * 2.5) for i in range(20)] + [95.0]
+    mod_scale = compute_auto_headroom_scale(mod_vels, target_p95=105.0, headroom_ceiling=118.0)
+    assert 1.0 < mod_scale <= 118.0 / 95.0
+
+    # Already loud performance (p95=110, peak=122) is never attenuated below 1.0x.
+    loud_vels = [90.0] * 18 + [110.0, 122.0]
+    assert compute_auto_headroom_scale(loud_vels) == pytest.approx(1.0)
+    assert compute_auto_headroom_scale([]) == pytest.approx(1.0)
+
+    with pytest.raises(ValueError, match="cannot exceed"):
+        compute_auto_headroom_scale([50.0, 80.0], target_p95=120.0, headroom_ceiling=110.0)
+
+    notes = [
+        _make_note(score_id=f"n{i}", velocity=40) for i in range(19)
+    ] + [_make_note(score_id="peak", velocity=90)]
+    calibrated = calibrate_notes(
+        notes,
+        CalibrationConfig(auto_normalize=True, target_p95=105.0, headroom_ceiling=118.0),
+    )
+    assert max(n.velocity for n in calibrated) == 118
+    assert calibrated[0].velocity == int(round(40 * (118.0 / 90.0)))
+

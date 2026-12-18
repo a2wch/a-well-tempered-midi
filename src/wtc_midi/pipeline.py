@@ -7,7 +7,7 @@ from pathlib import Path
 
 from wtc_midi.align import align_performance_to_score
 from wtc_midi.export_midi import export_matched_midi
-from wtc_midi.postprocess import calibrate_notes
+from wtc_midi.postprocess import calibrate_notes, resolve_effective_velocity_scale
 from wtc_midi.transcribe import transcribe_audio
 from wtc_midi.types import (
     CalibrationConfig,
@@ -86,19 +86,32 @@ def run_alignment_export_stages(
     if alignment.schwencke_warning:
         logger.warning("%s", alignment.schwencke_warning)
 
-    cal_config = calibration if calibration is not None else CalibrationConfig()
+    cal_config = (
+        calibration if calibration is not None else CalibrationConfig(auto_normalize=True)
+    )
     logger.info(
-        "Stage 3: Calibrating %d notes (curve=%s, scale=%.2f, bias=%.1f, expressivity=%.2f)",
+        "Stage 3: Calibrating %d notes (curve=%s, scale=%.2f, bias=%.1f, "
+        "expressivity=%.2f, auto_normalize=%s)",
         len(alignment.notes),
         cal_config.vel_curve,
         cal_config.vel_scale,
         cal_config.vel_bias,
         cal_config.expressivity,
+        cal_config.auto_normalize,
     )
+    pre_refiner_notes = alignment.notes
+    if refiner is not None:
+        from dataclasses import replace as _dc_replace
+
+        pre_refiner_notes = refiner.refine(
+            [_dc_replace(n) for n in alignment.notes],
+            audio_path=audio_path,
+        )
+    applied_vel_scale = resolve_effective_velocity_scale(pre_refiner_notes, cal_config)
     calibrated_notes = calibrate_notes(
-        notes=alignment.notes,
+        notes=pre_refiner_notes,
         config=cal_config,
-        refiner=refiner,
+        refiner=None,
         audio_path=audio_path,
     )
 
@@ -135,6 +148,7 @@ def run_alignment_export_stages(
         draft_midi_path=draft_midi_path,
         cached_transcription=cached_transcription,
         schwencke_warning=alignment.schwencke_warning,
+        applied_vel_scale=applied_vel_scale,
     )
 
 
@@ -163,6 +177,9 @@ def run_pipeline(config: PipelineConfig) -> PipelineReport:
         vel_scale=config.vel_scale,
         vel_bias=config.vel_bias,
         expressivity=config.expressivity,
+        auto_normalize=config.auto_normalize,
+        target_p95=config.target_p95,
+        headroom_ceiling=config.headroom_ceiling,
     )
     return run_alignment_export_stages(
         draft_midi_path=transcription.draft_midi_path,
@@ -191,7 +208,9 @@ def format_report(report: PipelineReport) -> str:
         f"Stripped ghosts:   {report.stripped_ghosts}",
         (
             f"Velocity (1-127):  min={report.vel_min}, "
-            f"mean={report.vel_mean:.1f}, max={report.vel_max}"
+            f"mean={report.vel_mean:.1f}, max={report.vel_max} "
+            f"(gain={report.applied_vel_scale:.3f}x / "
+            f"{(report.applied_vel_scale - 1.0) * 100.0:+.1f}%)"
         ),
         f"Draft MIDI:        {report.draft_midi_path} ({cache_label})",
         f"Output MIDI:       {report.output_path}",
