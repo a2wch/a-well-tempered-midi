@@ -26,9 +26,13 @@ dev = [
 
 [project.scripts]
 wtc-match = "wtc_midi.cli:main"
+wtc-gui = "wtc_midi.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+wtc_midi = ["ui/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

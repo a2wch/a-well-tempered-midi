@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>wtc-expressive-midi</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --ink: #111111;
+      --muted: #767676;
+      --hairline: #dddddd;
+      --hover: #f6f6f6;
+      --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      font-weight: 300;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 24px 64px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 300;
+      letter-spacing: 0.02em;
+    }
+
+    .mode-label {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    button,
+    a.action-link {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--ink);
+      border-radius: 0;
+      padding: 7px 14px;
+      font-family: var(--font);
+      font-weight: 300;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    button:hover:not(:disabled),
+    a.action-link:hover {
+      background: var(--hover);
+    }
+
+    button:disabled {
+      color: var(--muted);
+      border-color: var(--hairline);
+      cursor: default;
+    }
+
+    .file-name {
+      color: var(--muted);
+      font-size: 13px;
+      margin-right: auto;
+    }
+
+    .status {
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+      margin-bottom: 20px;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      padding: 14px 0;
+      border-top: 1px solid var(--hairline);
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 24px;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .metric-value {
+      display: block;
+      font-size: 16px;
+      font-weight: 300;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+
+    .panel {
+      margin-bottom: 20px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .panel-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--hairline);
+    }
+
+    #piano-roll {
+      height: 280px;
+    }
+
+    #velocity-strip {
+      height: 100px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>wtc-expressive-midi</h1>
+      <span id="mode-label" class="mode-label">checking connection...</span>
+    </header>
+
+    <section class="controls" aria-label="Pipeline controls">
+      <input
+        id="file-input"
+        type="file"
+        accept=".wav,.mp3,.flac,.m4a,.mid,.midi"
+      />
+      <button id="select-btn" type="button">Select File</button>
+      <span id="file-name" class="file-name">No file selected (.wav, .mp3, .flac, .m4a, or .mid)</span>
+      <button id="run-btn" type="button" disabled>Run Match</button>
+      <a id="download-link" class="action-link hidden" href="#" download>Download .mid</a>
+    </section>
+
+    <div id="status" class="status" role="status">Ready.</div>
+
+    <section id="metrics" class="metrics hidden" aria-label="Summary metrics">
+      <div>
+        <span class="metric-label">Notes</span>
+        <span id="m-notes" class="metric-value">—</span>
+      </div>
+      <div>
+        <span class="metric-label">Duration</span>
+        <span id="m-duration" class="metric-value">—</span>
+      </div>
+      <div>
+        <span class="metric-label">Velocity (min / mean / max)</span>
+        <span id="m-velocity" class="metric-value">—</span>
+      </div>
+      <div id="m-match-wrap" class="hidden">
+        <span class="metric-label">Match Rate</span>
+        <span id="m-match" class="metric-value">—</span>
+      </div>
+      <div id="m-rescued-wrap" class="hidden">
+        <span class="metric-label">Rescued</span>
+        <span id="m-rescued" class="metric-value">—</span>
+      </div>
+      <div id="m-ghosts-wrap" class="hidden">
+        <span class="metric-label">Ghosts</span>
+        <span id="m-ghosts" class="metric-value">—</span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Piano roll">
+      <div class="panel-header">
+        <span class="panel-title">Piano Roll</span>
+        <span id="roll-meta" class="panel-meta">Grayscale density = MIDI velocity (1–127)</span>
+      </div>
+      <canvas id="piano-roll"></canvas>
+    </section>
+
+    <section class="panel" aria-label="Velocity strip">
+      <div class="panel-header">
+        <span class="panel-title">Velocity</span>
+        <span class="panel-meta">0 – 127</span>
+      </div>
+      <canvas id="velocity-strip"></canvas>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const AUDIO_EXTS = new Set([".wav", ".mp3", ".flac", ".m4a"]);
+      const MIDI_EXTS = new Set([".mid", ".midi"]);
+
+      const state = {
+        serverAvailable: false,
+        selectedFile: null,
+        notes: [],
+        durationSec: 0,
+        report: null,
+      };
+
+      const el = {
+        modeLabel: document.getElementById("mode-label"),
+        fileInput: document.getElementById("file-input"),
+        selectBtn: document.getElementById("select-btn"),
+        fileName: document.getElementById("file-name"),
+        runBtn: document.getElementById("run-btn"),
+        downloadLink: document.getElementById("download-link"),
+        status: document.getElementById("status"),
+        metrics: document.getElementById("metrics"),
+        mNotes: document.getElementById("m-notes"),
+        mDuration: document.getElementById("m-duration"),
+        mVelocity: document.getElementById("m-velocity"),
+        mMatchWrap: document.getElementById("m-match-wrap"),
+        mMatch: document.getElementById("m-match"),
+        mRescuedWrap: document.getElementById("m-rescued-wrap"),
+        mRescued: document.getElementById("m-rescued"),
+        mGhostsWrap: document.getElementById("m-ghosts-wrap"),
+        mGhosts: document.getElementById("m-ghosts"),
+        rollCanvas: document.getElementById("piano-roll"),
+        velCanvas: document.getElementById("velocity-strip"),
+      };
+
+      function getExtension(name) {
+        const dot = name.lastIndexOf(".");
+        return dot >= 0 ? name.slice(dot).toLowerCase() : "";
+      }
+
+      // Decoupled data adapter so this static page works both standalone (file://)
+      // and connected to any backend implementing GET /api/health & POST /api/match.
+      const DataAdapter = {
+        async checkServer() {
+          if (window.location.protocol === "file:") {
+            return false;
+          }
+          try {
+            const resp = await fetch("/api/health", { cache: "no-store" });
+            return resp.ok;
+          } catch {
+            return false;
+          }
+        },
+
+        async runMatch(file) {
+          const resp = await fetch("/api/match", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "X-Filename": encodeURIComponent(file.name),
+            },
+            body: file,
+          });
+          const payload = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            throw new Error(payload.error || `Request failed (${resp.status})`);
+          }
+          return payload;
+        },
+      };
+
+      // Minimal client-side Standard MIDI File parser (Type 0 & Type 1)
+      // so index.html can inspect .mid files even when opened standalone via file://.
+      const MidiParser = {
+        parse(buffer) {
+          const view = new DataView(buffer);
+          if (view.byteLength < 14 || this.readStr(view, 0, 4) !== "MThd") {
+            throw new Error("Not a valid Standard MIDI file.");
+          }
+          const headerLen = view.getUint32(4);
+          const numTracks = view.getUint16(10);
+          const division = view.getUint16(12);
+          if (division & 0x8000) {
+            throw new Error("SMPTE MIDI timing is not supported.");
+          }
+          const tpq = division;
+          let offset = 8 + headerLen;
+
+          const tempos = [{ tick: 0, usPerBeat: 500000 }];
+          const rawNotes = [];
+
+          for (let t = 0; t < numTracks && offset + 8 <= view.byteLength; t += 1) {
+            const chunkId = this.readStr(view, offset, 4);
+            const chunkLen = view.getUint32(offset + 4);
+            offset += 8;
+            const end = Math.min(offset + chunkLen, view.byteLength);
+            if (chunkId !== "MTrk") {
+              offset = end;
+              continue;
+            }
+
+            let pos = offset;
+            let tick = 0;
+            let runningStatus = 0;
+            const active = new Map();
+
+            while (pos < end) {
+              const vlq = this.readVarLen(view, pos, end);
+              tick += vlq.value;
+              pos = vlq.next;
+              if (pos >= end) break;
+
+              let status = view.getUint8(pos);
+              if (status < 0x80) {
+                status = runningStatus;
+              } else {
+                pos += 1;
+                if (status < 0xf0) runningStatus = status;
+              }
+
+              const type = status & 0xf0;
+              if (type === 0x90 || type === 0x80) {
+                const pitch = view.getUint8(pos);
+                const vel = view.getUint8(pos + 1);
+                pos += 2;
+                const key = (status & 0x0f) * 128 + pitch;
+                if (type === 0x90 && vel > 0) {
+                  active.set(key, { pitch, startTick: tick, velocity: vel });
+                } else if (active.has(key)) {
+                  const started = active.get(key);
+                  active.delete(key);
+                  rawNotes.push({
+                    pitch: started.pitch,
+                    startTick: started.startTick,
+                    endTick: Math.max(tick, started.startTick + 1),
+                    velocity: started.velocity,
+                  });
+                }
+              } else if (type === 0xa0 || type === 0xb0 || type === 0xe0) {
+                pos += 2;
+              } else if (type === 0xc0 || type === 0xd0) {
+                pos += 1;
+              } else if (status === 0xff) {
+                const metaType = view.getUint8(pos);
+                pos += 1;
+                const lenInfo = this.readVarLen(view, pos, end);
+                pos = lenInfo.next;
+                if (metaType === 0x51 && lenInfo.value === 3 && pos + 3 <= end) {
+                  const us =
+                    (view.getUint8(pos) << 16) |
+                    (view.getUint8(pos + 1) << 8) |
+                    view.getUint8(pos + 2);
+                  tempos.push({ tick, usPerBeat: us });
+                }
+                pos += lenInfo.value;
+              } else if (status === 0xf0 || status === 0xf7) {
+                const lenInfo = this.readVarLen(view, pos, end);
+                pos = lenInfo.next + lenInfo.value;
+              } else {
+                break;
+              }
+            }
+            offset = end;
+          }
+
+          tempos.sort((a, b) => a.tick - b.tick);
+          const tickToSec = (targetTick) => {
+            let sec = 0;
+            let lastTick = 0;
+            let usPerBeat = 500000;
+            for (const item of tempos) {
+              if (item.tick >= targetTick) break;
+              sec += ((item.tick - lastTick) / tpq) * (usPerBeat / 1e6);
+              lastTick = item.tick;
+              usPerBeat = item.usPerBeat;
+            }
+            sec += ((targetTick - lastTick) / tpq) * (usPerBeat / 1e6);
+            return sec;
+          };
+
+          const notes = rawNotes
+            .map((n) => ({
+              pitch: n.pitch,
+              start: tickToSec(n.startTick),
+              end: tickToSec(n.endTick),
+              velocity: n.velocity,
+            }))
+            .sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+
+          const durationSec = notes.reduce((acc, n) => Math.max(acc, n.end), 0);
+          return { notes, durationSec };
+        },
+
+        readStr(view, start, len) {
+          let out = "";
+          for (let i = 0; i < len; i += 1) {
+            out += String.fromCharCode(view.getUint8(start + i));
+          }
+          return out;
+        },
+
+        readVarLen(view, pos, end) {
+          let value = 0;
+          while (pos < end) {
+            const byte = view.getUint8(pos);
+            pos += 1;
+            value = (value << 7) | (byte & 0x7f);
+            if ((byte & 0x80) === 0) break;
+          }
+          return { value, next: pos };
+        },
+      };
+
+      function setupCanvas(canvas) {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const width = Math.max(1, Math.floor(rect.width));
+        const height = Math.max(1, Math.floor(rect.height));
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        return { ctx, width, height };
+      }
+
+      function velocityGray(velocity) {
+        const norm = Math.max(0, Math.min(1, (velocity - 1) / 126));
+        const shade = Math.round(215 - norm * 198);
+        return `rgb(${shade}, ${shade}, ${shade})`;
+      }
+
+      function renderPianoRoll(notes, durationSec) {
+        const { ctx, width, height } = setupCanvas(el.rollCanvas);
+        const padLeft = 36;
+        const padRight = 12;
+        const padTop = 12;
+        const padBottom = 18;
+        const plotW = Math.max(1, width - padLeft - padRight);
+        const plotH = Math.max(1, height - padTop - padBottom);
+
+        if (!notes.length || durationSec <= 0) {
+          ctx.fillStyle = "#999999";
+          ctx.font = '300 12px "Helvetica Neue", Helvetica, Arial, sans-serif';
+          ctx.fillText("No notes loaded.", padLeft, padTop + 16);
+          return;
+        }
+
+        let minPitch = 127;
+        let maxPitch = 0;
+        for (const n of notes) {
+          if (n.pitch < minPitch) minPitch = n.pitch;
+          if (n.pitch > maxPitch) maxPitch = n.pitch;
+        }
+        minPitch = Math.max(21, minPitch - 2);
+        maxPitch = Math.min(108, maxPitch + 2);
+        const pitchSpan = Math.max(12, maxPitch - minPitch + 1);
+        const rowH = Math.max(2, plotH / pitchSpan);
+
+        ctx.strokeStyle = "#efefef";
+        ctx.lineWidth = 1;
+        ctx.fillStyle = "#888888";
+        ctx.font = '300 10px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        for (let p = minPitch; p <= maxPitch; p += 1) {
+          if (p % 12 === 0) {
+            const y = padTop + plotH - ((p - minPitch) / pitchSpan) * plotH;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, Math.round(y) + 0.5);
+            ctx.lineTo(padLeft + plotW, Math.round(y) + 0.5);
+            ctx.stroke();
+            ctx.fillText(`C${Math.floor(p / 12) - 1}`, 8, y + 3);
+          }
+        }
+
+        for (const n of notes) {
+          const x = padLeft + (n.start / durationSec) * plotW;
+          const w = Math.max(1.5, ((n.end - n.start) / durationSec) * plotW);
+          const y = padTop + plotH - ((n.pitch - minPitch + 1) / pitchSpan) * plotH;
+          ctx.fillStyle = velocityGray(n.velocity);
+          ctx.fillRect(x, y, w, Math.max(1.5, rowH - 0.5));
+        }
+      }
+
+      function renderVelocityStrip(notes, durationSec) {
+        const { ctx, width, height } = setupCanvas(el.velCanvas);
+        const padLeft = 36;
+        const padRight = 12;
+        const padTop = 10;
+        const padBottom = 14;
+        const plotW = Math.max(1, width - padLeft - padRight);
+        const plotH = Math.max(1, height - padTop - padBottom);
+
+        const midY = Math.round(padTop + plotH * 0.5) + 0.5;
+        ctx.strokeStyle = "#efefef";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, midY);
+        ctx.lineTo(padLeft + plotW, midY);
+        ctx.stroke();
+
+        ctx.fillStyle = "#888888";
+        ctx.font = '300 10px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.fillText("127", 8, padTop + 8);
+        ctx.fillText("64", 14, midY + 3);
+
+        if (!notes.length || durationSec <= 0) {
+          return;
+        }
+
+        for (const n of notes) {
+          const x = padLeft + (n.start / durationSec) * plotW;
+          const barH = (Math.max(1, Math.min(127, n.velocity)) / 127) * plotH;
+          ctx.fillStyle = velocityGray(n.velocity);
+          ctx.fillRect(x, padTop + plotH - barH, 1.5, barH);
+        }
+      }
+
+      function updateMetrics(notes, durationSec, report) {
+        if (!notes.length) {
+          el.metrics.classList.add("hidden");
+          return;
+        }
+        el.metrics.classList.remove("hidden");
+        el.mNotes.textContent = String(notes.length);
+        el.mDuration.textContent = `${durationSec.toFixed(1)}s`;
+
+        let vmin = 127;
+        let vmax = 0;
+        let vsum = 0;
+        for (const n of notes) {
+          if (n.velocity < vmin) vmin = n.velocity;
+          if (n.velocity > vmax) vmax = n.velocity;
+          vsum += n.velocity;
+        }
+        const vmean = vsum / notes.length;
+        el.mVelocity.textContent = `${vmin} / ${vmean.toFixed(1)} / ${vmax}`;
+
+        if (report) {
+          const pct = report.match_rate <= 1 ? report.match_rate * 100 : report.match_rate;
+          el.mMatch.textContent = `${pct.toFixed(1)}%`;
+          el.mRescued.textContent = String(report.rescued_deletions);
+          el.mGhosts.textContent = String(report.stripped_ghosts);
+          el.mMatchWrap.classList.remove("hidden");
+          el.mRescuedWrap.classList.remove("hidden");
+          el.mGhostsWrap.classList.remove("hidden");
+        } else {
+          el.mMatchWrap.classList.add("hidden");
+          el.mRescuedWrap.classList.add("hidden");
+          el.mGhostsWrap.classList.add("hidden");
+        }
+      }
+
+      function renderAll() {
+        updateMetrics(state.notes, state.durationSec, state.report);
+        renderPianoRoll(state.notes, state.durationSec);
+        renderVelocityStrip(state.notes, state.durationSec);
+      }
+
+      el.selectBtn.addEventListener("click", () => el.fileInput.click());
+
+      el.fileInput.addEventListener("change", async () => {
+        const file = el.fileInput.files && el.fileInput.files[0];
+        if (!file) return;
+
+        state.selectedFile = file;
+        el.fileName.textContent = file.name;
+        el.downloadLink.classList.add("hidden");
+
+        const ext = getExtension(file.name);
+        if (MIDI_EXTS.has(ext)) {
+          el.runBtn.disabled = true;
+          try {
+            const parsed = MidiParser.parse(await file.arrayBuffer());
+            state.notes = parsed.notes;
+            state.durationSec = parsed.durationSec;
+            state.report = null;
+            el.status.textContent = `Loaded MIDI (${parsed.notes.length} notes).`;
+            renderAll();
+          } catch (err) {
+            el.status.textContent = `MIDI parse error: ${err.message}`;
+          }
+          return;
+        }
+
+        if (AUDIO_EXTS.has(ext)) {
+          if (state.serverAvailable) {
+            el.runBtn.disabled = false;
+            el.status.textContent = "Audio ready. Click Run Match to process.";
+          } else {
+            el.runBtn.disabled = true;
+            el.status.textContent =
+              "Standalone mode can inspect .mid files directly. Start `wtc-gui` to run audio matching.";
+          }
+          return;
+        }
+
+        el.runBtn.disabled = true;
+        el.status.textContent = "Unsupported file type. Select .wav, .mp3, .flac, .m4a, or .mid.";
+      });
+
+      el.runBtn.addEventListener("click", async () => {
+        if (!state.selectedFile || !state.serverAvailable) return;
+        el.runBtn.disabled = true;
+        el.selectBtn.disabled = true;
+        el.downloadLink.classList.add("hidden");
+        el.status.textContent = "Running pipeline (Transkun -> alignment -> MIDI export)...";
+
+        try {
+          const data = await DataAdapter.runMatch(state.selectedFile);
+          state.notes = data.notes || [];
+          state.durationSec = data.duration_sec || 0;
+          state.report = data.report || null;
+          renderAll();
+
+          if (data.download_url) {
+            el.downloadLink.href = data.download_url;
+            el.downloadLink.setAttribute("download", data.filename || "matched.mid");
+            el.downloadLink.classList.remove("hidden");
+          }
+
+          const cachedNote = data.report && data.report.cached_transcription ? "cached" : "fresh";
+          el.status.textContent = `Done (${cachedNote} transcription).`;
+        } catch (err) {
+          el.status.textContent = `Error: ${err.message}`;
+        } finally {
+          el.runBtn.disabled = false;
+          el.selectBtn.disabled = false;
+        }
+      });
+
+      window.addEventListener("resize", renderAll);
+
+      (async () => {
+        state.serverAvailable = await DataAdapter.checkServer();
+        el.modeLabel.textContent = state.serverAvailable
+          ? "local server connected"
+          : "standalone midi viewer";
+        renderAll();
+      })();
+    })();
+  </script>
+</body>
+</html>
