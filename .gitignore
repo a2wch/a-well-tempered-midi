@@ -31,3 +31,7 @@ out/
 .ruff_cache/
 .mypy_cache/
 .DS_Store
+
+# Local Planning & Internal Docs
+PRD.md
+AGENTS.md
