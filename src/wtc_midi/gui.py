@@ -8,6 +8,7 @@ import logging
 import re
 import secrets
 import tempfile
+import threading
 import uuid
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
@@ -38,7 +39,7 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 DEFAULT_HOST = "127.0.0.1"
-DEFAULT_PORT = 8765
+DEFAULT_PORT = 8000
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB upload cap
 _MAX_CACHED_DOWNLOADS = 32
 _UI_INDEX_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
@@ -105,13 +106,19 @@ class GuiApp:
         self.device = device
         self.ui_index_path = ui_index_path
         self.downloads: OrderedDict[str, tuple[Path, str]] = OrderedDict()
+        self._downloads_lock = threading.Lock()
 
     def register_download(self, midi_path: Path, download_name: str) -> str:
         """Register a generated MIDI file under an unguessable download token."""
         token = secrets.token_urlsafe(16)
-        self.downloads[token] = (midi_path, download_name)
-        while len(self.downloads) > _MAX_CACHED_DOWNLOADS:
-            self.downloads.popitem(last=False)
+        evicted_paths: list[Path] = []
+        with self._downloads_lock:
+            self.downloads[token] = (midi_path, download_name)
+            while len(self.downloads) > _MAX_CACHED_DOWNLOADS:
+                _, (old_path, _) = self.downloads.popitem(last=False)
+                evicted_paths.append(old_path)
+        for old_path in evicted_paths:
+            old_path.unlink(missing_ok=True)
         return token
 
     @staticmethod
@@ -144,7 +151,8 @@ class GuiApp:
 
         if path.startswith("/api/download/"):
             token = path.removeprefix("/api/download/")
-            entry = self.downloads.get(token)
+            with self._downloads_lock:
+                entry = self.downloads.get(token)
             if entry is None:
                 return self._json_response(HTTPStatus.NOT_FOUND, {"error": "Download not found."})
             midi_path, download_name = entry
@@ -224,6 +232,8 @@ class GuiApp:
                 HTTPStatus.INTERNAL_SERVER_ERROR,
                 {"error": "Internal pipeline error. Check server logs."},
             )
+        finally:
+            upload_path.unlink(missing_ok=True)
 
         download_name = _sanitize_download_name(safe_basename)
         token = self.register_download(report.output_path, download_name)
@@ -350,14 +360,14 @@ def build_parser() -> argparse.ArgumentParser:
     """Construct CLI parser for `wtc-gui`."""
     parser = argparse.ArgumentParser(
         prog="wtc-gui",
-        description="Launch the minimal local monochrome GUI for wtc-expressive-midi.",
+        description="Launch the minimal local monochrome GUI for A-really-good-midi.",
     )
     parser.add_argument(
         "--host",
         default=DEFAULT_HOST,
         help="Loopback bind host (default: 127.0.0.1).",
     )
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Port (default: 8765).")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Port (default: 8000).")
     parser.add_argument("--bwv", default="846-prelude", help="Canonical WTC piece ID.")
     parser.add_argument("--device", default="cpu", help="Transkun device (default: cpu).")
     return parser

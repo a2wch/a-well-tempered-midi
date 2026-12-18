@@ -1,4 +1,4 @@
-"""End-to-end 4-stage pipeline orchestrator and reporting for wtc-expressive-midi."""
+"""End-to-end 4-stage pipeline orchestrator and reporting for A-really-good-midi."""
 
 from __future__ import annotations
 

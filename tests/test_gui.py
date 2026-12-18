@@ -103,6 +103,7 @@ class TestGuiMatchAndDownloadApi:
         assert dl_resp.headers["Content-Type"] == "audio/midi"
         assert 'filename="bwv846_matched.mid"' in dl_resp.headers["Content-Disposition"]
         assert dl_resp.body.startswith(b"MThd")
+        assert not list(tmp_path.glob("*.wav"))
 
     def test_rejects_unsupported_extension(self, tmp_path: Path) -> None:
         app = gui.GuiApp(work_dir=tmp_path)
@@ -167,3 +168,27 @@ class TestGuiMatchAndDownloadApi:
 
         assert resp.status == HTTPStatus.UNPROCESSABLE_ENTITY
         assert "ffmpeg not found" in payload["error"]
+        assert not list(tmp_path.glob("*.mp3"))
+
+    def test_lru_eviction_removes_old_download_file(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(gui, "_MAX_CACHED_DOWNLOADS", 2)
+        app = gui.GuiApp(work_dir=tmp_path)
+
+        paths = [tmp_path / f"out_{i}.mid" for i in range(3)]
+        for path in paths:
+            _write_synthetic_midi(path)
+
+        tok0 = app.register_download(paths[0], "first.mid")
+        tok1 = app.register_download(paths[1], "second.mid")
+        tok2 = app.register_download(paths[2], "third.mid")
+
+        assert app.handle_get(f"/api/download/{tok0}").status == HTTPStatus.NOT_FOUND
+        assert not paths[0].exists()
+        assert app.handle_get(f"/api/download/{tok1}").status == HTTPStatus.OK
+        assert app.handle_get(f"/api/download/{tok2}").status == HTTPStatus.OK
+        assert paths[1].exists()
+        assert paths[2].exists()

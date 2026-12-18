@@ -1,4 +1,4 @@
-"""Thin CLI entrypoint (`wtc-match`) for the wtc-expressive-midi pipeline."""
+"""Thin CLI entrypoint (`wtc-match`) for the A-really-good-midi pipeline."""
 
 from __future__ import annotations
 
