@@ -1,5 +1,7 @@
 # a-well-tempered-midi
 
+[![CI](https://github.com/a2wch/a-well-tempered-midi/actions/workflows/ci.yml/badge.svg)](https://github.com/a2wch/a-well-tempered-midi/actions/workflows/ci.yml)
+
 > *A play on J.S. Bach’s* **The Well-Tempered Clavier** (*Das wohltemperierte Klavier*) — *just as Bach balanced the keyboard so every key could sing cleanly in harmony, this pipeline balances real piano recordings into clean, expressive, "well-tempered" MIDI.*
 
 ## Why This Exists
