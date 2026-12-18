@@ -1,6 +1,22 @@
 # a-well-tempered-midi
 
-Score-informed expressive MIDI extraction and refinement pipeline for J.S. Bach's *The Well-Tempered Clavier* (WTC), starting with **Prelude No. 1 in C Major, BWV 846** (Milestone 1). The Python import package is `wtc_midi`.
+> *A play on J.S. Bach’s* **The Well-Tempered Clavier** (*Das wohltemperierte Klavier*) — *just as Bach balanced the keyboard so every key could sing cleanly in harmony, this pipeline balances real piano recordings into clean, expressive, "well-tempered" MIDI.*
+
+## Why This Exists
+
+Standard classical MIDI files rarely sound human:
+- **Score-exported / stock MIDIs** typically assign **flat, uniform velocities** (every note struck at the same loudness) on a rigid grid.
+- **Raw audio-to-MIDI (AMT) transcribers** capture expressive timing and per-note velocity estimates, but on real-world recordings they frequently **compress dynamic range toward the middle**, leave overall loudness under-scaled, **drop quiet inner voices** masked by overtones, and **hallucinate ghost notes**.
+
+**`a-well-tempered-midi`** solves this by locking transcriptions to public-domain **Urtext scores** so pitch accuracy is guaranteed—freeing the pipeline to focus on what makes a performance sound alive: **velocity dynamics, micro-timing (rubato), articulation, and sustain pedal (`CC64`)**.
+
+### How It Improves the MIDI
+- **Available now (`v0.1`):** Runs neural piano transcription (**Transkun v2**) aligned note-for-note to the Urtext score via **Partitura + Parangonar** (stripping ghost overtones and rescuing missed notes), preserves human micro-timing and `CC64` pedaling, and applies **formulaic auto-headroom velocity normalization** so quiet recordings reach healthy DAW levels without clipping at `127`.
+- **In progress (ML Refiner roadmap):** A lightweight, **score-informed PyTorch velocity & timing refiner** (trained on Disklavier ground truth) to restore full *pp*–*ff* dynamic contrast and contrapuntal voice balance lost in compressed or live recordings.
+
+The result is a clean, drag-and-drop Type-1 `.mid` file matched to a real pianist's recording, ready for virtual pianos (Pianoteq, Keyscape, Noire, etc.) in any DAW—starting with **Prelude No. 1 in C Major, BWV 846**.
+
+*Python import package: `wtc_midi`.*
 
 ## macOS (Apple Silicon) Quickstart
 
