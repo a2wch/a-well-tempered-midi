@@ -22,7 +22,7 @@ Score-informed expressive MIDI extraction and refinement pipeline for J.S. Bach'
 ## Usage
 
 ### Local Web GUI (`wtc-gui`)
-Launch the minimal loopback-only browser interface (`127.0.0.1:8000` by default) to upload an audio file, inspect the alignment report, and download the generated `.mid`:
+Launch the minimal loopback-only browser interface to upload an audio file, inspect the alignment report, and download the generated `.mid`:
 ```bash
 wtc-gui
 ```
