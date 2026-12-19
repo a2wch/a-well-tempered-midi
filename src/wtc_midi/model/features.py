@@ -54,9 +54,8 @@ def extract_score_features(score_path: Path) -> ScoreFeatures:
         if ts_beats > 0.0:
             beats_per_bar = ts_beats
 
-    # ------------------------------------------------------------------
+
     # BLOCK 2: Sort Chronologically & Normalize Metadata (plumbing — completed)
-    # ------------------------------------------------------------------
     onsets_raw = note_array["onset_beat"].astype(np.float32)
     pitches_raw = note_array["pitch"].astype(np.int32)
     order = np.lexsort((pitches_raw, onsets_raw))
@@ -76,7 +75,6 @@ def extract_score_features(score_path: Path) -> ScoreFeatures:
 
     n_notes = len(note_ids)
 
-    # ------------------------------------------------------------------
     # BLOCK 3: Compute the 8 ML Feature Columns (YOUR TURN!)
     # Available variables:
     #   n_notes        : int
@@ -96,19 +94,63 @@ def extract_score_features(score_path: Path) -> ScoreFeatures:
     #   Col 6: polyphony        -> (size of note's onset group) / 4.0
     #   Col 7: melodic_interval -> np.clip((pitch - prev_pitch_in_voice) / 12.0, -2.0, 2.0)
     # ------------------------------------------------------------------
+    pitch_norm = (pitches - 60.0) / 24.0
+    log_duration = np.log1p(duration_beats)
+    bar_pos = onset_beats % beats_per_bar
+    is_downbeat = np.where((onset_beats % beats_per_bar) < 1e-3, 1.0, 0.0).astype(np.float32)
+    beat_phase = bar_pos / beats_per_bar
 
-    # ------------------------------------------------------------------
-    # BLOCK 4: Stack Into X, Assert Contract, Return ScoreFeatures (YOUR TURN!)
-    # ------------------------------------------------------------------
-    array1 = np.column_stack([pitch_norm, log_duration, is_downbeat, beat_phase, is_melody, is_bass, polyphony, melodic_interval]).astype(np.float32)
+    is_melody = np.zeros(n_notes, dtype=np.float32)
+    is_bass = np.zeros(n_notes, dtype=np.float32)
+    polyphony = np.zeros(n_notes, dtype=np.float32)
+
+    # Hash map: rounded beat time -> list of note indices played together
+    onset_groups: dict[float, list[int]] = defaultdict(list)
+    for idx, onset in enumerate(onset_beats):
+        onset_groups[round(float(onset), 3)].append(idx)
+
+    for indices in onset_groups.values():
+        max_p = max(pitches[i] for i in indices)
+        min_p = min(pitches[i] for i in indices)
+        group_size = len(indices) / 4.0
+        for i in indices:
+            if pitches[i] == max_p:
+                is_melody[i] = 1.0
+            if pitches[i] == min_p:
+                is_bass[i] = 1.0
+            polyphony[i] = group_size
+
+    melodic_interval = np.zeros(n_notes, dtype=np.float32)
+
+    # Hash map: voice number -> most recent MIDI pitch seen in that voice
+    last_pitch_by_voice: dict[int, int] = {}
+    for i in range(n_notes):
+        v = int(voices[i])
+        if v in last_pitch_by_voice:
+            melodic_interval[i] = np.clip(
+                (pitches[i] - last_pitch_by_voice[v]) / 12.0, -2.0, 2.0
+            )
+        last_pitch_by_voice[v] = int(pitches[i])
+
+    # BLOCK 4: Stack Into X, Assert Contract, Return ScoreFeatures
+    array1 = np.column_stack([
+        pitch_norm,
+        log_duration,
+        is_downbeat,
+        beat_phase,
+        is_melody,
+        is_bass,
+        polyphony,
+        melodic_interval,
+    ]).astype(np.float32)
 
     assert array1.shape == (n_notes, len(FEATURE_NAMES))
     assert np.isfinite(array1).all(), "Feature matrix contains NaN or Inf!"
     return ScoreFeatures(
-    note_ids=note_ids,
-    onset_beats=onset_beats,
-    duration_beats=duration_beats,
-    pitches=pitches,
-    voices=voices,
-    X=array1,
+        note_ids=note_ids,
+        onset_beats=onset_beats,
+        duration_beats=duration_beats,
+        pitches=pitches,
+        voices=voices,
+        X=array1,
     )
