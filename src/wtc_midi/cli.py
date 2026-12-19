@@ -81,14 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--target-p95",
         type=float,
-        default=105.0,
-        help="Target 95th-percentile forte velocity for auto-headroom scaling (default: 105.0).",
+        default=112.0,
+        help="Target 95th-percentile forte velocity for auto-headroom scaling (default: 112.0).",
     )
     parser.add_argument(
         "--headroom-ceiling",
         type=float,
-        default=118.0,
-        help="Peak velocity ceiling for auto-headroom scaling (default: 118.0).",
+        default=124.0,
+        help="Peak velocity ceiling for auto-headroom scaling (default: 124.0).",
     )
     parser.add_argument(
         "--device",

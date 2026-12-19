@@ -110,35 +110,44 @@ def test_calibrate_notes_expressivity_scale_bias_and_clamping() -> None:
         _make_note(score_id="f", velocity=88),
     ]
 
-    flat = calibrate_notes(notes, CalibrationConfig(expressivity=0.0))
+    flat = calibrate_notes(notes, CalibrationConfig(expressivity=0.0, auto_normalize=False))
     assert [n.velocity for n in flat] == [64, 64, 64]
 
-    compressed = calibrate_notes(notes, CalibrationConfig(expressivity=0.5))
+    compressed = calibrate_notes(notes, CalibrationConfig(expressivity=0.5, auto_normalize=False))
     assert [n.velocity for n in compressed] == [52, 64, 76]
 
-    expanded = calibrate_notes(notes, CalibrationConfig(expressivity=1.5))
+    expanded = calibrate_notes(notes, CalibrationConfig(expressivity=1.5, auto_normalize=False))
     assert [n.velocity for n in expanded] == [28, 64, 100]
 
     # Dynamic midpoint preserves average dynamic level for soft passages too.
     soft_passage = [_make_note(score_id="p1", velocity=20), _make_note(score_id="p2", velocity=40)]
-    soft_expanded = calibrate_notes(soft_passage, CalibrationConfig(expressivity=1.5))
+    soft_expanded = calibrate_notes(
+        soft_passage,
+        CalibrationConfig(expressivity=1.5, auto_normalize=False),
+    )
     assert [n.velocity for n in soft_expanded] == [15, 45]
 
     scaled_and_biased = calibrate_notes(
         notes,
-        CalibrationConfig(vel_curve="linear", vel_scale=1.25, vel_bias=-10.0, expressivity=1.0),
+        CalibrationConfig(
+            vel_curve="linear",
+            vel_scale=1.25,
+            vel_bias=-10.0,
+            expressivity=1.0,
+            auto_normalize=False,
+        ),
     )
     assert [n.velocity for n in scaled_and_biased] == [40, 70, 100]
 
     clamped_low = calibrate_notes(
         notes,
-        CalibrationConfig(vel_scale=0.1, vel_bias=-50.0),
+        CalibrationConfig(vel_scale=0.1, vel_bias=-50.0, auto_normalize=False),
     )
     assert all(isinstance(n.velocity, int) and n.velocity == 1 for n in clamped_low)
 
     clamped_high = calibrate_notes(
         notes,
-        CalibrationConfig(vel_scale=2.0, vel_bias=60.0),
+        CalibrationConfig(vel_scale=2.0, vel_bias=60.0, auto_normalize=False),
     )
     assert all(isinstance(n.velocity, int) and n.velocity == 127 for n in clamped_high)
 
@@ -183,7 +192,13 @@ def test_calibrate_notes_invokes_refiner_first_and_protects_inputs(tmp_path: Pat
 
     calibrated = calibrate_notes(
         original_notes,
-        CalibrationConfig(vel_curve="linear", vel_scale=1.1, vel_bias=5.0, expressivity=1.0),
+        CalibrationConfig(
+            vel_curve="linear",
+            vel_scale=1.1,
+            vel_bias=5.0,
+            expressivity=1.0,
+            auto_normalize=False,
+        ),
         refiner=refiner,
         audio_path=audio,
     )
@@ -326,21 +341,23 @@ def test_auto_headroom_scale_formula_and_calibration() -> None:
     mod_scale = compute_auto_headroom_scale(mod_vels, target_p95=105.0, headroom_ceiling=118.0)
     assert 1.0 < mod_scale <= 118.0 / 95.0
 
-    # Already loud performance (p95=110, peak=122) is never attenuated below 1.0x.
-    loud_vels = [90.0] * 18 + [110.0, 122.0]
+    # Already loud performance (p95>=114, peak=125) is never attenuated below 1.0x.
+    loud_vels = [90.0] * 18 + [114.0, 125.0]
     assert compute_auto_headroom_scale(loud_vels) == pytest.approx(1.0)
     assert compute_auto_headroom_scale([]) == pytest.approx(1.0)
 
     with pytest.raises(ValueError, match="cannot exceed"):
         compute_auto_headroom_scale([50.0, 80.0], target_p95=120.0, headroom_ceiling=110.0)
 
+    default_cfg = CalibrationConfig()
+    assert default_cfg.auto_normalize is True
+    assert default_cfg.target_p95 == pytest.approx(112.0)
+    assert default_cfg.headroom_ceiling == pytest.approx(124.0)
+
     notes = [
         _make_note(score_id=f"n{i}", velocity=40) for i in range(19)
     ] + [_make_note(score_id="peak", velocity=90)]
-    calibrated = calibrate_notes(
-        notes,
-        CalibrationConfig(auto_normalize=True, target_p95=105.0, headroom_ceiling=118.0),
-    )
-    assert max(n.velocity for n in calibrated) == 118
-    assert calibrated[0].velocity == int(round(40 * (118.0 / 90.0)))
+    calibrated = calibrate_notes(notes, default_cfg)
+    assert max(n.velocity for n in calibrated) == 124
+    assert calibrated[0].velocity == int(round(40 * (124.0 / 90.0)))
 
