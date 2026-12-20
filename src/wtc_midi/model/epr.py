@@ -1,13 +1,3 @@
-"""Step 3a: Mode B Score-Only Expressive Performance Renderer (`EPRNet`).
-
-Maps a sequence of symbolic score features `X` of shape `(B, N, 8)`
-to expressive performance targets `Y_hat` of shape `(B, N, 4)`:
-  0: vel_norm         -> (velocity - 64.0) / 32.0
-  1: log_local_bpm    -> log(local_bpm / 90.0)
-  2: onset_offset_sec -> micro-timing offset in seconds
-  3: log_dur_ratio    -> log(played_dur_sec / expected_dur_sec)
-"""
-
 from __future__ import annotations
 
 import torch
